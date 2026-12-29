@@ -1,4 +1,4 @@
-# TV Requests
+# OllyTv
 
 A simple page where family can search for TV shows and films and add them to Sonarr and Radarr.
 It is a static site, so GitHub Pages can host it. The browser talks to your server directly.

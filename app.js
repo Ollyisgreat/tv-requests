@@ -181,7 +181,7 @@ async function notify(topic, title, message) {
 function notifyAdded(what) {
   if (!cfg.ntfy) return;
   // The request has already gone through, so a failed notification is not shown.
-  notify(cfg.ntfy, 'New request', `${cfg.who || 'Someone'} asked for ${what}`).catch((e) => console.warn(e));
+  notify(cfg.ntfy, 'OllyTv request', `${cfg.who || 'Someone'} asked for ${what}`).catch((e) => console.warn(e));
 }
 
 /* ---------- shared bits of screen ---------- */
@@ -427,7 +427,7 @@ function showSetup() {
   }
 
   $('app').replaceChildren(
-    h('h1', {}, 'Set up TV Requests'),
+    h('h1', {}, 'Set up OllyTv'),
     !cfg && h('p', {}, "If you were sent a link, open that instead. This page is for the person who runs the server."),
     h('form', { onsubmit: connect },
       h('label', {}, 'Server address', h('small', {}, 'Your appbox address, without /sonarr or /radarr'), url),
@@ -491,7 +491,7 @@ function showDetails(box, draft, s, r, old) {
       h('button', { type: 'button', onclick: async () => {
         if (!topic.value.trim() || !topic.reportValidity()) return;
         testMsg.textContent = 'Sending…';
-        try { await notify(topic.value.trim(), 'TV Requests', 'Notifications are working'); testMsg.textContent = 'Sent. Check your phone.'; } catch { testMsg.textContent = "Couldn't send it."; }
+        try { await notify(topic.value.trim(), 'OllyTv', 'Notifications are working'); testMsg.textContent = 'Sent. Check your phone.'; } catch { testMsg.textContent = "Couldn't send it."; }
       } }, 'Send a test'), testMsg),
     h('h2', {}, 'Who is this link for?'),
     h('label', {}, 'Name', h('small', {}, 'Shown in your notifications'), who),
