@@ -25,7 +25,7 @@ function reply(app, p, method, body) {
 }
 
 (async () => {
-  const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png' };
+  const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.woff2': 'font/woff2' };
   const server = http.createServer((q, s) => {
     const f = path.join(__dirname, path.basename(new URL(q.url, 'http://x').pathname) || 'index.html');
     if (!fs.existsSync(f)) { s.writeHead(404).end(); return; }
@@ -83,6 +83,7 @@ function reply(app, p, method, body) {
   await page.getByText('What would you like to watch, Mum?').waitFor();
   await page.getByText('Recently added').waitFor();
   assert.deepEqual(await page.locator('h3').allTextContents(), ['Paddington', 'Vera']);
+  assert.ok(await page.evaluate(async () => (await document.fonts.load('700 20px Fredoka')).length > 0));
   await shot('home');
   await page.goto('about:blank');
   await page.goto(home);

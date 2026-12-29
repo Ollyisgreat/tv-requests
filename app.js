@@ -271,11 +271,18 @@ async function request(r, button) {
   renderLists();
 }
 
-function card(r, inLibrary) {
-  const have = inLibrary ? r.data : existing(r);
+// A title on the home screen.
+function tile(r) {
+  const [look, words] = statusOf(r.kind, r.data);
+  return h('li', { class: 'tile' }, poster(r.data), h('h3', {}, r.data.title), h('p', { class: `status ${look}` }, words));
+}
+
+// A search result.
+function card(r) {
+  const have = existing(r);
   const status = have && statusOf(r.kind, have);
   const more = r.kind === 'tv' && have && missingSeasons(have).length > 0;
-  const canAdd = !inLibrary && (!status || more);
+  const canAdd = !status || more;
   const button = canAdd && h('button', {
     class: status ? null : 'go',
     'aria-label': `${status ? 'Get more seasons of' : 'Add'} ${r.data.title}`,
@@ -287,7 +294,7 @@ function card(r, inLibrary) {
   return h('li', { class: 'item' }, poster(r.data), h('div', { class: 'body' },
     h('h3', {}, r.data.title),
     h('p', { class: 'meta' }, meta),
-    !inLibrary && r.data.overview && h('p', { class: 'overview' }, r.data.overview),
+    r.data.overview && h('p', { class: 'overview' }, r.data.overview),
     status && h('p', { class: `status ${status[0]}` }, status[1]),
     button));
 }
@@ -307,7 +314,7 @@ function renderLists() {
   if (!$('q').value.trim()) {
     const items = recent();
     box.replaceChildren(...(items.length
-      ? [h('h2', {}, 'Recently added'), h('ul', { class: 'list' }, items.map((r) => card(r, true)))]
+      ? [h('h2', {}, 'Recently added'), h('ul', { class: 'wall' }, items.map(tile))]
       : []));
     return;
   }
@@ -317,7 +324,7 @@ function renderLists() {
       [['all', 'All'], ['tv', 'TV'], ['film', 'Films']].map(([value, label]) =>
         h('button', { 'aria-pressed': String(filter === value), onclick: () => { filter = value; renderLists(); } }, label))),
     ...notes.map((n) => h('p', { class: 'error' }, n)),
-    shown.length ? h('ul', { class: 'list' }, shown.map((r) => card(r, false)))
+    shown.length ? h('ul', { class: 'list' }, shown.map(card))
       : notes.length < 2 ? h('p', { class: 'muted' }, 'Nothing found. Check the spelling, or try fewer words.') : '',
   );
 }
@@ -341,7 +348,8 @@ async function search(term) {
   if (!term) { renderLists(); return; }
   searchAbort = new AbortController();
   const { signal } = searchAbort;
-  $('results').replaceChildren(h('p', { class: 'muted', role: 'status' }, 'Searching…'));
+  $('results').replaceChildren(h('h2', { role: 'status' }, 'Searching…'),
+    h('ul', { class: 'wall loading', 'aria-hidden': 'true' }, [1, 2, 3, 4].map(() => h('li', { class: 'tile' }, h('div', { class: 'poster' })))));
   const q = 'lookup?term=' + encodeURIComponent(term);
   const [tv, film] = await Promise.allSettled([
     api(cfg, 'sonarr', 'series/' + q, { signal }),
