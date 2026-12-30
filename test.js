@@ -23,7 +23,7 @@ function reply(app, p, method, body, query) {
   if (p === 'command') return {};
   if (p === 'movie/9') return movies[0];
   if (p === 'moviefile') return [{ id: 31 }];
-  if (p === 'episodefile') return [{ id: 41 }, { id: 42 }];
+  if (p === 'episodefile') return [{ id: 41, seasonNumber: 1 }, { id: 42, seasonNumber: 2 }];
   if (method === 'DELETE') return {};
   throw new Error('unexpected ' + p);
 }
@@ -178,7 +178,42 @@ function reply(app, p, method, body, query) {
   await press('Yes, remove it');
   await mine.getByText('Vera has been removed').waitFor();
   assert.deepEqual(calls(), ['DELETE series/5?deleteFiles=false&addImportListExclusion=false']);
+  // Two seasons on disk: delete one, leave the other on.
+  const vera = series[0], keep = structuredClone(vera);
+  Object.assign(vera.statistics, { episodeFileCount: 8, episodeCount: 8, sizeOnDisk: 9.4e9 });
+  vera.seasons[2] = season(2, true, 4, 4);
+  await mine.reload();
+  await press('See all 2');
+  assert.ok(mine.url().includes('?library#'));
+  await mine.getByText('2 titles, 9.4 GB').waitFor();
+  assert.deepEqual(await mine.locator('h3').allTextContents(), ['Paddington', 'Vera']);
+  await mine.getByLabel('Order').selectOption('size');
+  assert.deepEqual(await mine.locator('h3').allTextContents(), ['Vera', 'Paddington']);
+  await press('Delete Vera');
+  await press('Just one season');
+  await press('Season 2 (4 episodes)');
+  await mine.getByText('Season 2 of Vera (4 episodes) will be deleted').waitFor();
+  await press('Yes, delete');
+  await mine.getByText('Season 2 of Vera has been deleted').waitFor();
+  assert.ok(sent[0].body.monitored);
+  assert.deepEqual(sent[0].body.seasons.map((s) => s.monitored), [false, true, false, false]);
+  assert.deepEqual(sent[1].body, { episodeFileIds: [42] });
+  assert.deepEqual(calls(), ['PUT series/5', 'DELETE episodefile/bulk']);
+  await press('Films');
+  assert.deepEqual(await mine.locator('h3').allTextContents(), ['Paddington']);
+  await press('All');
+  await mine.getByLabel('Find in library').fill('ver');
+  assert.deepEqual(await mine.locator('h3').allTextContents(), ['Vera']);
+  await mine.goBack();
+  await mine.getByText('Recently added').waitFor();
+  series[0] = keep;
   await mine.close();
+  // Mum can see the library, without sizes or delete.
+  const mums = await context.newPage();
+  await mums.goto(home + '?library' + new URL(link).hash);
+  await mums.getByText('2 titles').waitFor();
+  assert.equal(await mums.getByRole('button', { name: /^Delete/ }).count(), 0);
+  await mums.close();
 
   // One service being down doesn't hide the other's results.
   radarrDown = true;

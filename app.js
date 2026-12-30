@@ -169,7 +169,7 @@ async function reviveFilm(film) {
 }
 
 // Stop looking for it first, so that the server doesn't fetch the files again.
-async function deleteFiles(kind, item) {
+async function deleteFiles(kind, item, season) {
   if (kind === 'film') {
     const full = await api(cfg, 'radarr', `movie/${item.id}`);
     await api(cfg, 'radarr', `movie/${item.id}`, { method: 'PUT', body: { ...full, monitored: false } });
@@ -178,10 +178,11 @@ async function deleteFiles(kind, item) {
     return;
   }
   const full = await api(cfg, 'sonarr', `series/${item.id}`);
-  full.monitored = false;
-  for (const s of full.seasons) s.monitored = false;
+  const one = season !== undefined;
+  if (!one) full.monitored = false;
+  for (const s of full.seasons) if (!one || s.seasonNumber === season) s.monitored = false;
   await api(cfg, 'sonarr', `series/${item.id}`, { method: 'PUT', body: full });
-  const files = await api(cfg, 'sonarr', `episodefile?seriesId=${item.id}`);
+  const files = (await api(cfg, 'sonarr', `episodefile?seriesId=${item.id}`)).filter((f) => !one || f.seasonNumber === season);
   if (files.length) await api(cfg, 'sonarr', 'episodefile/bulk', { method: 'DELETE', body: { episodeFileIds: files.map((f) => f.id) } });
 }
 
@@ -301,32 +302,43 @@ async function remove(r, button) {
   const { kind } = r, item = existing(r), { title } = item;
   const app = kind === 'film' ? 'Radarr' : 'Sonarr';
   const files = hasFiles(kind, item);
+  const seasons = kind === 'tv' ? item.seasons.filter((s) => s.statistics?.episodeFileCount > 0).sort((a, b) => a.seasonNumber - b.seasonNumber) : [];
   const how = files ? await choose(`Delete ${title}?`, [
-    ['Just the files', 'files'],
+    ...(seasons.length > 1 ? [['Just one season', 'season']] : []),
+    [seasons.length > 1 ? 'Files of every season' : 'Just the files', 'files'],
     [`Files and remove from ${app}`, 'all'],
     [`Remove from ${app}, keep files`, 'entry'],
   ]) : 'entry';
   if (!how) return;
+  const seasonName = (s) => (s.seasonNumber ? `Season ${s.seasonNumber}` : 'Specials');
+  const episodes = (count) => `${count} episode${count > 1 ? 's' : ''}`;
+  let season;
+  if (how === 'season') {
+    season = await choose(`Which season of ${title}?`, seasons.map((s) => [`${seasonName(s)} (${episodes(s.statistics.episodeFileCount)})`, s]));
+    if (!season) return;
+  }
   const n = kind === 'tv' ? item.statistics?.episodeFileCount : 0;
   const what = n ? `${n} episode file${n > 1 ? 's' : ''}` : 'The film file';
   const sure = await choose('Are you sure?', [[how === 'entry' ? 'Yes, remove it' : 'Yes, delete', true, 'danger']], {
     files: `${what} of ${title} will be deleted. It stays in ${app}, switched off so it isn't downloaded again.`,
     all: `${what} of ${title} will be deleted, and it will be removed from ${app}.`,
     entry: `${title} will be removed from ${app}.${files ? ' Its files stay on the server.' : ''}`,
+    season: season && `${seasonName(season)} of ${title} (${episodes(season.statistics.episodeFileCount)}) will be deleted. That season is switched off so it isn't downloaded again.`,
   }[how]);
   if (!sure) return;
   button.disabled = true;
   button.textContent = 'Deleting…';
   try {
-    if (how === 'files') await deleteFiles(kind, item);
+    if (season) await deleteFiles(kind, item, season.seasonNumber);
+    else if (how === 'files') await deleteFiles(kind, item);
     else await removeItem(kind, item, how === 'all');
-    toast(how === 'files' ? `The files of ${title} have been deleted.` : `${title} has been removed.`);
+    toast(season ? `${seasonName(season)} of ${title} has been deleted.` : how === 'files' ? `The files of ${title} have been deleted.` : `${title} has been removed.`);
   } catch (e) {
     console.error(e);
     toast(friendly(e));
   }
   await loadLibrary();
-  renderLists();
+  redraw();
 }
 
 // Only links made with "Can delete" show this.
@@ -362,10 +374,11 @@ function card(r) {
     button, deleteButton(r)));
 }
 
+const everything = () => [...[...library.tv.values()].map((data) => ({ kind: 'tv', data })),
+  ...[...library.film.values()].map((data) => ({ kind: 'film', data }))];
+
 function recent() {
-  const all = [...[...library.tv.values()].map((data) => ({ kind: 'tv', data })),
-    ...[...library.film.values()].map((data) => ({ kind: 'film', data }))];
-  return all.filter((r) => statusOf(r.kind, r.data))
+  return everything().filter((r) => statusOf(r.kind, r.data))
     .sort((a, b) => (b.data.added || '').localeCompare(a.data.added || '')).slice(0, 12);
 }
 
@@ -377,7 +390,7 @@ function renderLists() {
   if (!$('q').value.trim()) {
     const items = recent();
     box.replaceChildren(...(items.length
-      ? [h('h2', {}, 'Recently added'), h('ul', { class: 'wall' }, items.map(tile))]
+      ? [h('div', { class: 'heading' }, h('h2', {}, 'Recently added'), h('button', { onclick: () => go('?library') }, `See all ${everything().length}`)), h('ul', { class: 'wall' }, items.map(tile))]
       : []));
     return;
   }
@@ -439,13 +452,81 @@ function showMain() {
     h('div', { id: 'results' }),
     h('footer', {}, h('button', { class: 'link', onclick: showSetup }, 'Settings')),
   );
+  if (libraryLoaded.tv || libraryLoaded.film) renderLists();
   loadLibrary().then(() => { if (!searchBusy()) renderLists(); });
 }
 const searchBusy = () => !!$('q')?.value.trim();
 
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && cfg && $('results') && !searchBusy()) loadLibrary().then(() => { if (!searchBusy()) renderLists(); });
+  if (!document.hidden && cfg && ($('results') || $('shelf')) && !searchBusy()) loadLibrary().then(() => { if (!searchBusy()) redraw(); });
 });
+
+/* ---------- full library ---------- */
+
+const show = { kind: 'all', sort: 'name' };
+const sizeOf = (r) => (r.kind === 'film' ? r.data.sizeOnDisk : r.data.statistics?.sizeOnDisk) || 0;
+const saySize = (n) => (n >= 1e12 ? `${(n / 1e12).toFixed(1)} TB` : n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(n / 1e6))} MB`);
+const SORTS = {
+  name: (a, b) => (a.data.sortTitle || a.data.title).localeCompare(b.data.sortTitle || b.data.title, undefined, { numeric: true }),
+  new: (a, b) => (b.data.added || '').localeCompare(a.data.added || ''),
+  size: (a, b) => sizeOf(b) - sizeOf(a),
+};
+
+function line(r) {
+  const [look, words] = statusOf(r.kind, r.data) || ['off', 'Not downloaded'];
+  const size = cfg.admin && sizeOf(r) ? saySize(sizeOf(r)) : null;
+  return h('li', { class: 'line' }, h('div', {},
+    h('h3', {}, r.data.title),
+    h('p', { class: 'meta' }, [r.kind === 'tv' ? 'TV' : 'Film', r.data.year || null, size].filter(Boolean).join(' · ')),
+    h('p', { class: `status ${look}` }, words)), deleteButton(r));
+}
+
+function renderShelf() {
+  const box = $('shelf');
+  if (!box) return;
+  const loaded = libraryLoaded.tv || libraryLoaded.film;
+  const word = plain($('find').value);
+  const items = everything().filter((r) => (show.kind === 'all' || r.kind === show.kind) && plain(r.data.title).includes(word)).sort(SORTS[show.sort]);
+  const total = items.reduce((n, r) => n + sizeOf(r), 0);
+  for (const b of document.querySelectorAll('[data-kind]')) b.setAttribute('aria-pressed', String(b.dataset.kind === show.kind));
+  const missing = [['tv', 'TV shows'], ['film', 'Films']].filter(([k]) => !libraryLoaded[k]).map(([, name]) => name);
+  box.replaceChildren(
+    ...(loaded && missing.length ? [h('p', { class: 'error' }, `${missing.join(' and ')} couldn't be loaded.`)] : []),
+    h('p', { class: 'muted', role: 'status' }, !loaded ? 'Loading…' : `${items.length} title${items.length === 1 ? '' : 's'}${cfg.admin && total ? `, ${saySize(total)}` : ''}`),
+    h('ul', { class: 'lines' }, items.map(line)));
+}
+
+function showLibrary() {
+  const sorts = [['name', 'A to Z'], ['new', 'Newest first'], ...(cfg.admin ? [['size', 'Biggest first']] : [])];
+  $('app').replaceChildren(
+    h('button', { onclick: () => go('') }, 'Back to search'),
+    h('h1', { class: 'after' }, 'Library'),
+    h('div', { class: 'tabs', role: 'group', 'aria-label': 'Show' }, [['all', 'All'], ['tv', 'TV'], ['film', 'Films']].map(([value, label]) =>
+      h('button', { 'data-kind': value, onclick: () => { show.kind = value; renderShelf(); } }, label))),
+    h('div', { class: 'tools' },
+      h('input', { id: 'find', type: 'search', placeholder: 'Find in library', 'aria-label': 'Find in library', autocomplete: 'off', oninput: renderShelf }),
+      h('select', { 'aria-label': 'Order', onchange: (e) => { show.sort = e.target.value; renderShelf(); } },
+        sorts.map(([value, label]) => h('option', { value, selected: value === show.sort }, label)))),
+    h('div', { id: 'shelf' }));
+  renderShelf();
+  loadLibrary().then(() => {
+    renderShelf();
+    if (!libraryLoaded.tv && !libraryLoaded.film) $('shelf')?.replaceChildren(h('p', { class: 'error' }, friendly({})));
+  });
+}
+
+function redraw() { renderLists(); renderShelf(); }
+
+// The full library has its own address, so the phone's Back works and a widget can open it.
+function route() {
+  if (new URLSearchParams(location.search).has('library')) showLibrary(); else showMain();
+}
+function go(query) {
+  history.pushState(null, '', location.pathname + query + location.hash);
+  route();
+  scrollTo(0, 0);
+}
+addEventListener('popstate', () => { if (cfg) route(); });
 
 /* ---------- setup screen ---------- */
 
@@ -505,7 +586,7 @@ function showSetup() {
       h('label', {}, 'Sonarr API key', h('small', {}, 'In Sonarr: Settings, General, Security'), sonarr),
       h('label', {}, 'Radarr API key', h('small', {}, 'In Radarr: Settings, General, Security'), radarr),
       msg,
-      h('div', { class: 'row' }, button, cfg && h('button', { type: 'button', onclick: showMain }, 'Back')),
+      h('div', { class: 'row' }, button, cfg && h('button', { type: 'button', onclick: route }, 'Back')),
     ), next);
   scrollTo(0, 0);
 }
@@ -577,7 +658,7 @@ function showDetails(box, draft, s, r, old) {
 
 function start() {
   cfg = loadConfig();
-  if (cfg) showMain(); else showSetup();
+  if (cfg) route(); else showSetup();
 }
 addEventListener('hashchange', start);
 start();

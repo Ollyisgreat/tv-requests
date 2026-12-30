@@ -45,7 +45,7 @@ button:disabled { opacity: .65; cursor: default; }
 button.link { background: none; min-height: 2.75rem; padding: 0 .3rem; color: var(--light-quiet); font-weight: 400; text-decoration: underline; text-underline-offset: .2em; }
 @media (hover: hover) { button:not(.link, :disabled, [aria-pressed=true]):hover { background: var(--softer); } button.danger:not(:disabled):hover { background: #941b14; } button.delete:not(:disabled):hover { background: #fbeae8; } button.go:not(:disabled):hover { background: var(--go-over); } }
 :focus-visible { outline: 3px solid var(--light); outline-offset: 3px; }
-.item :focus-visible, dialog :focus-visible { outline-color: var(--ink); }
+.item :focus-visible, .tile :focus-visible, .line :focus-visible, dialog :focus-visible { outline-color: var(--ink); }
 input, select { width: 100%; min-height: 3.3rem; padding: .5rem 1rem; border: 0; border-radius: 1rem; background: var(--paper); }
 input::placeholder { color: var(--quiet); opacity: 1; }
 form:not(.search) { max-width: 34rem; }
@@ -83,10 +83,23 @@ label small { display: block; font-size: 1rem; font-weight: 400; color: var(--li
 .body button { margin-top: .4rem; }
 .meta { margin: 0; font-size: 1rem; }
 .overview { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; margin: 0; font-size: 1rem; }
+.heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem; margin: 2.6rem 0 1rem; }
+.heading h2 { margin: 0; }
+h1.after { margin: 1.6rem 0 0; }
+.tools { display: flex; flex-wrap: wrap; gap: .6rem; margin: 1rem 0; }
+.tools input { flex: 2 1 14rem; width: auto; min-width: 0; }
+.tools select { flex: 1 1 9rem; width: auto; }
+.lines { list-style: none; margin: 0; padding: .3rem 1.1rem; background: var(--paper); border-radius: 1.6rem; }
+.lines:empty { display: none; }
+.line { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .85rem 0; }
+.line + .line { border-top: 1px solid var(--soft); }
+.line > div { min-width: 0; }
+.line .delete { flex: none; }
+.status.off { color: var(--quiet); }
 .loading .poster { animation: pulse 1.3s ease-in-out infinite alternate; }
 @keyframes pulse { to { opacity: .45; } }
 
-dialog { width: min(28rem, calc(100vw - 1.6rem)); border: 0; border-radius: 1.8rem; padding: 1.6rem; background: var(--paper); color: var(--ink); }
+dialog { width: min(28rem, calc(100vw - 1.6rem)); border: 0; border-radius: 1.8rem; padding: 1.6rem; max-height: 85vh; overflow: auto; background: var(--paper); color: var(--ink); }
 dialog::backdrop { background: rgb(30 10 60 / .7); }
 dialog h2 { margin: 0 0 1.2rem; line-height: 1.25; }
 dialog button { display: block; width: 100%; min-height: 3.4rem; margin-top: .7rem; }
