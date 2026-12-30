@@ -37,16 +37,22 @@ button, input, select { font: inherit; color: var(--ink); }
 button { cursor: pointer; min-height: 3rem; padding: .55rem 1.4rem; border-radius: 99px; border: 0; background: var(--soft); font-weight: 600; transition: background-color .15s, scale .15s; }
 button:active { scale: .96; }
 button.go { background: var(--go); }
+button.danger { background: #b3261e; color: #fff; }
+button.delete { background: none; color: #a32a1d; box-shadow: inset 0 0 0 2px #e3b8b3; min-height: 2.75rem; padding: .3rem 1.1rem; }
+.tile .delete { margin: auto .35rem 0; }
+.tile .status { margin-bottom: .3rem; }
 button:disabled { opacity: .65; cursor: default; }
 button.link { background: none; min-height: 2.75rem; padding: 0 .3rem; color: var(--light-quiet); font-weight: 400; text-decoration: underline; text-underline-offset: .2em; }
-@media (hover: hover) { button:not(.link, :disabled, [aria-pressed=true]):hover { background: var(--softer); } button.go:not(:disabled):hover { background: var(--go-over); } }
+@media (hover: hover) { button:not(.link, :disabled, [aria-pressed=true]):hover { background: var(--softer); } button.danger:not(:disabled):hover { background: #941b14; } button.delete:not(:disabled):hover { background: #fbeae8; } button.go:not(:disabled):hover { background: var(--go-over); } }
 :focus-visible { outline: 3px solid var(--light); outline-offset: 3px; }
 .item :focus-visible, dialog :focus-visible { outline-color: var(--ink); }
 input, select { width: 100%; min-height: 3.3rem; padding: .5rem 1rem; border: 0; border-radius: 1rem; background: var(--paper); }
 input::placeholder { color: var(--quiet); opacity: 1; }
 form:not(.search) { max-width: 34rem; }
 label { display: block; font-weight: 600; margin: 0 0 1.1rem; }
-label input, label select { font-weight: 400; margin-top: .35rem; }
+.check { display: flex; gap: .8rem; align-items: center; }
+.check input { width: 1.7rem; min-height: 0; height: 1.7rem; flex: none; margin: 0; accent-color: var(--go); }
+label:not(.check) input, label select { font-weight: 400; margin-top: .35rem; }
 label small { display: block; font-size: 1rem; font-weight: 400; color: var(--light-quiet); }
 
 .search { display: flex; max-width: 40rem; padding: .45rem; border-radius: 99px; background: var(--paper); }

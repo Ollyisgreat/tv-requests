@@ -168,6 +168,29 @@ async function reviveFilm(film) {
   return updated;
 }
 
+// Stop looking for it first, so that the server doesn't fetch the files again.
+async function deleteFiles(kind, item) {
+  if (kind === 'film') {
+    const full = await api(cfg, 'radarr', `movie/${item.id}`);
+    await api(cfg, 'radarr', `movie/${item.id}`, { method: 'PUT', body: { ...full, monitored: false } });
+    const files = await api(cfg, 'radarr', `moviefile?movieId=${item.id}`);
+    for (const f of files) await api(cfg, 'radarr', `moviefile/${f.id}`, { method: 'DELETE' });
+    return;
+  }
+  const full = await api(cfg, 'sonarr', `series/${item.id}`);
+  full.monitored = false;
+  for (const s of full.seasons) s.monitored = false;
+  await api(cfg, 'sonarr', `series/${item.id}`, { method: 'PUT', body: full });
+  const files = await api(cfg, 'sonarr', `episodefile?seriesId=${item.id}`);
+  if (files.length) await api(cfg, 'sonarr', 'episodefile/bulk', { method: 'DELETE', body: { episodeFileIds: files.map((f) => f.id) } });
+}
+
+function removeItem(kind, item, withFiles) {
+  return kind === 'film'
+    ? api(cfg, 'radarr', `movie/${item.id}?deleteFiles=${withFiles}&addImportExclusion=false`, { method: 'DELETE' })
+    : api(cfg, 'sonarr', `series/${item.id}?deleteFiles=${withFiles}&addImportListExclusion=false`, { method: 'DELETE' });
+}
+
 /* ---------- notifications ---------- */
 
 // Posted as plain text so the browser sends it without a preflight.
@@ -212,15 +235,16 @@ function friendly(e) {
   return "Couldn't reach the TV server. Check your internet and try again.";
 }
 
-function choose(title, options) {
+function choose(title, options, note) {
   return new Promise((resolve) => {
     const d = $('dialog');
     let picked = null;
-    d.replaceChildren(
+    d.replaceChildren(...[
       h('h2', { id: 'dialog-title' }, title),
-      ...options.map(([label, value]) => h('button', { class: 'go', onclick: () => { picked = value; d.close(); } }, label)),
+      note && h('p', {}, note),
+      ...options.map(([label, value, look = 'go']) => h('button', { class: look, onclick: () => { picked = value; d.close(); } }, label)),
       h('button', { onclick: () => d.close() }, 'Cancel'),
-    );
+    ].filter(Boolean));
     d.onclose = () => resolve(picked);
     d.showModal();
   });
@@ -271,10 +295,49 @@ async function request(r, button) {
   renderLists();
 }
 
+const hasFiles = (kind, item) => (kind === 'film' ? item.hasFile : item.statistics?.episodeFileCount > 0);
+
+async function remove(r, button) {
+  const { kind } = r, item = existing(r), { title } = item;
+  const app = kind === 'film' ? 'Radarr' : 'Sonarr';
+  const files = hasFiles(kind, item);
+  const how = files ? await choose(`Delete ${title}?`, [
+    ['Just the files', 'files'],
+    [`Files and remove from ${app}`, 'all'],
+    [`Remove from ${app}, keep files`, 'entry'],
+  ]) : 'entry';
+  if (!how) return;
+  const n = kind === 'tv' ? item.statistics?.episodeFileCount : 0;
+  const what = n ? `${n} episode file${n > 1 ? 's' : ''}` : 'The film file';
+  const sure = await choose('Are you sure?', [[how === 'entry' ? 'Yes, remove it' : 'Yes, delete', true, 'danger']], {
+    files: `${what} of ${title} will be deleted. It stays in ${app}, switched off so it isn't downloaded again.`,
+    all: `${what} of ${title} will be deleted, and it will be removed from ${app}.`,
+    entry: `${title} will be removed from ${app}.${files ? ' Its files stay on the server.' : ''}`,
+  }[how]);
+  if (!sure) return;
+  button.disabled = true;
+  button.textContent = 'Deleting…';
+  try {
+    if (how === 'files') await deleteFiles(kind, item);
+    else await removeItem(kind, item, how === 'all');
+    toast(how === 'files' ? `The files of ${title} have been deleted.` : `${title} has been removed.`);
+  } catch (e) {
+    console.error(e);
+    toast(friendly(e));
+  }
+  await loadLibrary();
+  renderLists();
+}
+
+// Only links made with "Can delete" show this.
+const deleteButton = (r) => cfg.admin && existing(r) && h('button', {
+  class: 'delete', 'aria-label': `Delete ${r.data.title}`, onclick: (e) => remove(r, e.currentTarget),
+}, 'Delete');
+
 // A title on the home screen.
 function tile(r) {
   const [look, words] = statusOf(r.kind, r.data);
-  return h('li', { class: 'tile' }, poster(r.data), h('h3', {}, r.data.title), h('p', { class: `status ${look}` }, words));
+  return h('li', { class: 'tile' }, poster(r.data), h('h3', {}, r.data.title), h('p', { class: `status ${look}` }, words), deleteButton(r));
 }
 
 // A search result.
@@ -296,7 +359,7 @@ function card(r) {
     h('p', { class: 'meta' }, meta),
     r.data.overview && h('p', { class: 'overview' }, r.data.overview),
     status && h('p', { class: `status ${status[0]}` }, status[1]),
-    button));
+    button, deleteButton(r)));
 }
 
 function recent() {
@@ -455,13 +518,14 @@ function showDetails(box, draft, s, r, old) {
   const topic = h('input', { value: old.ntfy || '', placeholder: 'Leave empty for no notifications', autocomplete: 'off', autocapitalize: 'off', pattern: '[A-Za-z0-9_\\-]{1,64}' });
   const testMsg = h('span', { class: 'muted', role: 'status' });
   const who = h('input', { value: old.who || '', placeholder: 'Mum', autocomplete: 'off' });
+  const admin = h('input', { type: 'checkbox', checked: !!old.admin });
   const out = h('div');
 
   const build = () => ({
     ...draft,
     sonarr: { key: draft.sonarr.key, quality: Number(sq.value), folder: sf.value, language: s.language },
     radarr: { key: draft.radarr.key, quality: Number(rq.value), folder: rf.value },
-    ntfy: topic.value.trim() || undefined, who: who.value.trim() || undefined,
+    ntfy: topic.value.trim() || undefined, who: who.value.trim() || undefined, admin: admin.checked || undefined,
   });
 
   function makeLink(e) {
@@ -503,6 +567,7 @@ function showDetails(box, draft, s, r, old) {
       } }, 'Send a test'), testMsg),
     h('h2', {}, 'Who is this link for?'),
     h('label', {}, 'Name', h('small', {}, 'Shown in your notifications'), who),
+    h('label', { class: 'check' }, admin, h('span', {}, 'Can delete shows and films', h('small', {}, 'Leave this off for other people'))),
     h('button', { class: 'go' }, 'Make the link'),
   ), out);
   box.scrollIntoView({ behavior: 'smooth' });

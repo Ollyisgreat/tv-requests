@@ -10,8 +10,8 @@ const movies = [{ id: 9, tmdbId: 90, title: 'Paddington', year: 2014, monitored:
 const sent = [], ntfy = [];
 let radarrDown = false;
 
-function reply(app, p, method, body) {
-  if (method !== 'GET') sent.push({ app, p, method, body });
+function reply(app, p, method, body, query) {
+  if (method !== 'GET') sent.push({ app, p, method, body, query });
   if (p === 'qualityprofile') return [{ id: 1, name: 'Any' }, { id: app === 'sonarr' ? 4 : 6, name: 'HD-1080p' }];
   if (p === 'rootfolder') return app === 'sonarr' ? [{ path: '/data/Other/' }, { path: '/data/TV/' }] : [{ path: '/data/Films/' }];
   if (p === 'languageprofile') return [{ id: 2, name: 'English' }];
@@ -21,6 +21,10 @@ function reply(app, p, method, body) {
   if (p === 'series' || p === 'movie') return method === 'GET' ? (p === 'series' ? series : movies) : { ...body, id: 77 };
   if (p === 'series/5') return method === 'GET' ? series[0] : body;
   if (p === 'command') return {};
+  if (p === 'movie/9') return movies[0];
+  if (p === 'moviefile') return [{ id: 31 }];
+  if (p === 'episodefile') return [{ id: 41 }, { id: 42 }];
+  if (method === 'DELETE') return {};
   throw new Error('unexpected ' + p);
 }
 
@@ -34,7 +38,7 @@ function reply(app, p, method, body) {
   const home = `http://localhost:${server.address().port}/`;
   const browser = await chromium.launch();
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, permissions: ['clipboard-read', 'clipboard-write'] });
-  const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'x-api-key,content-type', 'Access-Control-Allow-Methods': 'GET,POST,PUT' };
+  const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'x-api-key,content-type', 'Access-Control-Allow-Methods': 'GET,POST,PUT,DELETE' };
   await context.route(/^https:/, (route) => {
     const q = route.request(), u = new URL(q.url());
     if (u.host === 'ntfy.sh') { ntfy.push(q.postDataJSON()); return route.fulfill({ headers: cors, json: {} }); }
@@ -45,7 +49,7 @@ function reply(app, p, method, body) {
     const [, app, p] = u.pathname.match(/^\/(sonarr|radarr)\/api\/v3\/(.+)$/);
     if (q.headers()['x-api-key'] !== app + '-key') return route.fulfill({ status: 401, headers: app === 'sonarr' ? {} : cors, // as Sonarr 3 does
       json: { error: 'Unauthorized' } });
-    return route.fulfill({ headers: cors, json: reply(app, p, q.method(), q.postDataJSON()) });
+    return route.fulfill({ headers: cors, json: reply(app, p, q.method(), q.postDataJSON(), u.search) });
   });
   const page = await context.newPage();
   page.setDefaultTimeout(5000);
@@ -134,6 +138,47 @@ function reply(app, p, method, body) {
 
   assert.deepEqual(ntfy.map((n) => n.message), ['Mum asked for Vera & Friends, season 2', 'Mum asked for Vera Mini, season 1', 'Mum asked for Vera, 2 seasons', 'Mum asked for Vera Drake (2004)']);
   assert.ok(ntfy.every((n) => n.topic === topic));
+
+  // Mum can't see delete. A link with the box ticked can.
+  assert.equal(await page.getByRole('button', { name: /^Delete/ }).count(), 0);
+  sent.length = 0;
+  const cfg = JSON.parse(Buffer.from(new URL(link).hash.slice(1), 'base64url'));
+  assert.equal(cfg.admin, undefined);
+  const mine = await context.newPage();
+  mine.setDefaultTimeout(5000);
+  mine.on('pageerror', (e) => errors.push(e.message));
+  await mine.goto(home + '#' + Buffer.from(JSON.stringify({ ...cfg, who: 'Olly', admin: true })).toString('base64url'));
+  const press = (name) => mine.getByRole('button', { name, exact: true }).click();
+  const calls = () => sent.splice(0).map((x) => `${x.method} ${x.p}${x.query}`);
+  await press('Delete Vera');
+  if (SHOTS) await mine.screenshot({ path: path.join(SHOTS, 'delete.png') });
+  await press('Just the files');
+  await mine.getByText('4 episode files of Vera will be deleted').waitFor();
+  await press('Cancel');
+  assert.deepEqual(calls(), []);
+  await press('Delete Vera');
+  await press('Just the files');
+  await press('Yes, delete');
+  await mine.getByText('The files of Vera have been deleted').waitFor();
+  assert.ok(sent[0].body.monitored === false && sent[0].body.seasons.every((s) => !s.monitored));
+  assert.deepEqual(sent[1].body, { episodeFileIds: [41, 42] });
+  assert.deepEqual(calls(), ['PUT series/5', 'DELETE episodefile/bulk']);
+  await press('Delete Paddington');
+  await press('Just the files');
+  await press('Yes, delete');
+  await mine.getByText('The files of Paddington have been deleted').waitFor();
+  assert.deepEqual(calls(), ['PUT movie/9', 'DELETE moviefile/31']);
+  await press('Delete Paddington');
+  await press('Files and remove from Radarr');
+  await press('Yes, delete');
+  await mine.getByText('Paddington has been removed').waitFor();
+  assert.deepEqual(calls(), ['DELETE movie/9?deleteFiles=true&addImportExclusion=false']);
+  await press('Delete Vera');
+  await press('Remove from Sonarr, keep files');
+  await press('Yes, remove it');
+  await mine.getByText('Vera has been removed').waitFor();
+  assert.deepEqual(calls(), ['DELETE series/5?deleteFiles=false&addImportListExclusion=false']);
+  await mine.close();
 
   // One service being down doesn't hide the other's results.
   radarrDown = true;
