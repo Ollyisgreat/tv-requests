@@ -215,6 +215,14 @@ function reply(app, p, method, body, query) {
   assert.equal(await mums.getByRole('button', { name: /^Delete/ }).count(), 0);
   await mums.close();
 
+  // A link in the first format ever sent out. Never edit it: links like it must work for good.
+  const first = await context.newPage();
+  await first.goto(home + '#eyJ1cmwiOiJodHRwczovL2JveC50ZXN0Iiwic29uYXJyIjp7ImtleSI6InNvbmFyci1rZXkiLCJxdWFsaXR5IjoxLCJmb2xkZXIiOiIvZGF0YS9UViIsImxhbmd1YWdlIjoxfSwicmFkYXJyIjp7ImtleSI6InJhZGFyci1rZXkiLCJxdWFsaXR5IjoxLCJmb2xkZXIiOiIvZGF0YS9GaWxtcyJ9LCJudGZ5IjoidHYtMCIsIndobyI6Ik11bSJ9');
+  await first.getByText('What would you like to watch, Mum?').waitFor();
+  await first.getByText('Recently added').waitFor();
+  assert.equal(await first.getByRole('button', { name: /^Delete/ }).count(), 0);
+  await first.close();
+
   // One service being down doesn't hide the other's results.
   radarrDown = true;
   await button('All').click();
