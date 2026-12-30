@@ -7,7 +7,7 @@ const season = (n, monitored, files, total) => ({ seasonNumber: n, monitored, ..
 const series = [{ id: 5, tvdbId: 50, title: 'Vera', year: 2011, monitored: true, qualityProfileId: 4, languageProfileId: 2, path: '/data/TV/Vera', added: '2026-12-01T00:00:00Z',
   statistics: { episodeFileCount: 4, episodeCount: 4 }, seasons: [season(0, false, 0, 1), season(1, true, 4, 4), season(2, false, 0, 4), season(3, false, 0, 4)] }];
 const movies = [{ id: 9, tmdbId: 90, title: 'Paddington', year: 2014, monitored: true, hasFile: true, qualityProfileId: 6, path: '/data/Films/Paddington', added: '2026-12-05T00:00:00Z' }];
-const sent = [], ntfy = [];
+const sent = [], ntfy = [], queue = { sonarr: [], radarr: [] };
 let radarrDown = false;
 
 function reply(app, p, method, body, query) {
@@ -20,6 +20,7 @@ function reply(app, p, method, body, query) {
   if (p === 'movie/lookup') return [{ id: 9, tmdbId: 90, title: 'Paddington', year: 2014 }, { tmdbId: 91, title: 'Vera Drake', year: 2004, titleSlug: '91' }];
   if (p === 'series' || p === 'movie') return method === 'GET' ? (p === 'series' ? series : movies) : { ...body, id: 77 };
   if (p === 'series/5') return method === 'GET' ? series[0] : body;
+  if (p === 'queue') return { records: queue[app] };
   if (p === 'command') return {};
   if (p === 'movie/9') return movies[0];
   if (p === 'moviefile') return [{ id: 31 }];
@@ -214,6 +215,29 @@ function reply(app, p, method, body, query) {
   await mums.getByText('2 titles').waitFor();
   assert.equal(await mums.getByRole('button', { name: /^Delete/ }).count(), 0);
   await mums.close();
+
+  // Download bars: one episode, a season pack (one row for each episode) and a film.
+  const ep = (id, downloadId, s, e, left, more) => ({ id, seriesId: 5, downloadId, size: 1000, sizeleft: left, status: 'downloading', trackedDownloadState: 'downloading', timeleft: '00:12:30', episode: { seasonNumber: s, episodeNumber: e, title: 'Hidden Depths' }, ...more });
+  queue.sonarr = [ep(1, 'A', 2, 3, 580), ep(2, 'B', 3, 1, 1000, { status: 'queued' }), ep(3, 'B', 3, 2, 1000, { status: 'queued' })];
+  queue.radarr = [{ id: 4, movieId: 9, downloadId: 'C', size: 1000, sizeleft: 0, status: 'completed', trackedDownloadState: 'importPending' }];
+  const dl = await context.newPage();
+  dl.setDefaultTimeout(5000);
+  dl.on('pageerror', (e) => errors.push(e.message));
+  await dl.clock.install();
+  await dl.goto(link);
+  await dl.getByText('Downloading now').waitFor();
+  assert.deepEqual(await dl.locator('.download').allInnerTexts().then((x) => x.map((s) => s.replace(/\s*\n\s*/g, ' / '))), [
+    'Season 2, episode 3: Hidden Depths / 42%, about 13 min left', 'Season 3, 2 episodes / Waiting to start', 'Downloaded, getting it ready']);
+  const bar = dl.getByRole('progressbar').first();
+  assert.equal(await bar.getAttribute('aria-valuenow'), '42');
+  queue.sonarr[0].sizeleft = 100;
+  await dl.clock.fastForward(21000);
+  await dl.getByText('90%, about').waitFor();
+  queue.sonarr = []; queue.radarr = [];
+  await dl.clock.fastForward(21000);
+  await dl.getByText('Downloading now').waitFor({ state: 'detached' });
+  assert.equal(await dl.locator('.download').count(), 0);
+  await dl.close();
 
   // A link in the first format ever sent out. Never edit it: links like it must work for good.
   const first = await context.newPage();

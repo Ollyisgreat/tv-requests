@@ -92,8 +92,106 @@ async function loadLibrary() {
   await Promise.allSettled([
     load('tv', 'sonarr', 'series', 'tvdbId'),
     load('film', 'radarr', 'movie', 'tmdbId'),
+    loadQueue(),
   ]);
 }
+
+/* ---------- downloads under way ---------- */
+
+const queue = { tv: [], film: [] };
+
+async function loadQueue() {
+  const load = async (kind, app, query) => { queue[kind] = (await api(cfg, app, `queue?page=1&pageSize=500&${query}`)).records || []; };
+  await Promise.allSettled([
+    load('tv', 'sonarr', 'includeEpisode=true&includeUnknownSeriesItems=false'),
+    load('film', 'radarr', 'includeUnknownMovieItems=false'),
+  ]);
+}
+
+// "1.02:30:00" or "00:12:30" to minutes.
+function minutesLeft(text) {
+  const m = /^(?:(\d+)\.)?(\d+):(\d+):(\d+)/.exec(text || '');
+  return m ? (m[1] || 0) * 1440 + m[2] * 60 + +m[3] + m[4] / 60 : null;
+}
+function sayLeft(min) {
+  if (min == null) return '';
+  if (min < 1) return ', nearly done';
+  if (min < 90) return `, about ${Math.round(min)} min left`;
+  if (min < 2160) return `, about ${Math.round(min / 60)} hours left`;
+  return `, about ${Math.round(min / 1440)} days left`;
+}
+
+function nameDownload(kind, rows) {
+  if (kind === 'film') return '';
+  const eps = rows.map((q) => q.episode).filter(Boolean);
+  if (!eps.length) return 'Episode';
+  const seasons = [...new Set(eps.map((e) => e.seasonNumber))];
+  const place = seasons.length > 1 ? 'Several seasons' : seasons[0] ? `Season ${seasons[0]}` : 'Specials';
+  if (eps.length > 1) return `${place}, ${eps.length} episodes`;
+  const title = eps[0].title && !/^(TBA|episode \d+)$/i.test(eps[0].title) ? `: ${eps[0].title}` : '';
+  return `${place}, episode ${eps[0].episodeNumber}${title}`;
+}
+
+// One entry for each download. A season pack is one download, listed once for each episode.
+function downloadsOf(kind, item) {
+  const groups = new Map();
+  for (const q of queue[kind]) {
+    if ((kind === 'film' ? q.movieId : q.seriesId) !== item.id) continue;
+    const id = q.downloadId || `row-${q.id}`;
+    groups.set(id, [...(groups.get(id) || []), q]);
+  }
+  return [...groups.values()].map((rows) => {
+    const q = rows[0], status = String(q.status).toLowerCase(), state = String(q.trackedDownloadState || '').toLowerCase();
+    const done = q.size > 0 ? Math.min(Math.max(1 - q.sizeleft / q.size, 0), 1) : 0;
+    const percent = Math.floor(done * 100 + 1e-6);
+    const words = /failed/.test(status + state) ? 'Download failed'
+      : status === 'completed' || /^import/.test(state) ? 'Downloaded, getting it ready'
+        : status === 'warning' ? `${percent}%, stuck at the moment`
+          : status === 'downloading' ? `${percent}%${sayLeft(minutesLeft(q.timeleft))}`
+            : percent ? `${percent}%, paused` : 'Waiting to start';
+    const e = q.episode || {};
+    return { name: nameDownload(kind, rows), percent, words, order: (e.seasonNumber || 0) * 1000 + (e.episodeNumber || 0) };
+  }).sort((a, b) => (b.percent > 0) - (a.percent > 0) || a.order - b.order);
+}
+
+function fillDownloads(box, kind, item) {
+  const all = downloadsOf(kind, item), some = all.slice(0, 3);
+  box.replaceChildren(...some.map((d) => {
+    const fill = h('span');
+    fill.style.width = `${d.percent}%`;
+    return h('div', { class: 'download' },
+      d.name && h('p', { class: 'which' }, d.name),
+      h('div', { class: 'progress', role: 'progressbar', 'aria-label': `${item.title} ${d.name}`.trim(), 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(d.percent) }, fill),
+      h('p', { class: 'left' }, d.words));
+  }), ...(all.length > 3 ? [h('p', { class: 'left' }, `and ${all.length - 3} more`)] : []));
+}
+
+function downloads(r) {
+  const item = existing(r);
+  if (!item) return null;
+  const box = h('div', { class: 'downloads', 'data-kind-of': r.kind, 'data-item': String(item.id) });
+  fillDownloads(box, r.kind, item);
+  return box;
+}
+
+// Keep the bars moving while the page is on screen. Bars change in place, and the page
+// is only drawn again when a download starts or finishes.
+const queueKey = () => ['tv', 'film'].map((k) => queue[k].map((q) => q.id).sort().join()).join('|');
+async function tick() {
+  if (document.hidden || !cfg || !($('results') || $('shelf'))) return;
+  const before = queueKey();
+  await loadQueue();
+  if (queueKey() !== before) {
+    await loadLibrary();
+    if (!$('dialog').open && !document.querySelector('.item button:disabled, .delete:disabled')) redraw();
+    return;
+  }
+  for (const box of document.querySelectorAll('.downloads')) {
+    const item = everything().find((r) => r.kind === box.dataset.kindOf && String(r.data.id) === box.dataset.item);
+    if (item) fillDownloads(box, item.kind, item.data);
+  }
+}
+setInterval(tick, 20000);
 
 const realSeasons = (s) => (s.seasons || []).filter((x) => x.seasonNumber > 0).sort((a, b) => a.seasonNumber - b.seasonNumber);
 const existing = (r) => library[r.kind].get(r.kind === 'tv' ? r.data.tvdbId : r.data.tmdbId);
@@ -107,6 +205,11 @@ function missingSeasons(series) {
 }
 
 function statusOf(kind, item) {
+  const status = savedStatus(kind, item);
+  return status?.[0] !== 'ready' && downloadsOf(kind, item).length ? ['wait', 'Downloading'] : status;
+}
+
+function savedStatus(kind, item) {
   if (kind === 'film') {
     if (item.hasFile) return ['ready', 'Ready to watch'];
     if (!item.monitored) return null;
@@ -349,7 +452,7 @@ const deleteButton = (r) => cfg.admin && existing(r) && h('button', {
 // A title on the home screen.
 function tile(r) {
   const [look, words] = statusOf(r.kind, r.data);
-  return h('li', { class: 'tile' }, poster(r.data), h('h3', {}, r.data.title), h('p', { class: `status ${look}` }, words), deleteButton(r));
+  return h('li', { class: 'tile' }, poster(r.data), h('h3', {}, r.data.title), h('p', { class: `status ${look}` }, words), downloads(r), deleteButton(r));
 }
 
 // A search result.
@@ -371,6 +474,7 @@ function card(r) {
     h('p', { class: 'meta' }, meta),
     r.data.overview && h('p', { class: 'overview' }, r.data.overview),
     status && h('p', { class: `status ${status[0]}` }, status[1]),
+    downloads(r),
     button, deleteButton(r)));
 }
 
@@ -378,7 +482,7 @@ const everything = () => [...[...library.tv.values()].map((data) => ({ kind: 'tv
   ...[...library.film.values()].map((data) => ({ kind: 'film', data }))];
 
 function recent() {
-  return everything().filter((r) => statusOf(r.kind, r.data))
+  return everything().filter((r) => statusOf(r.kind, r.data) && !downloadsOf(r.kind, r.data).length)
     .sort((a, b) => (b.data.added || '').localeCompare(a.data.added || '')).slice(0, 12);
 }
 
@@ -388,9 +492,10 @@ function renderLists() {
   const box = $('results');
   if (!box) return;
   if (!$('q').value.trim()) {
-    const items = recent();
-    box.replaceChildren(...(items.length
-      ? [h('div', { class: 'heading' }, h('h2', {}, 'Recently added'), h('button', { onclick: () => go('?library') }, `See all ${everything().length}`)), h('ul', { class: 'wall' }, items.map(tile))]
+    const items = recent(), busy = everything().filter((r) => downloadsOf(r.kind, r.data).length);
+    box.replaceChildren(
+      ...(busy.length ? [h('h2', {}, 'Downloading now'), h('ul', { class: 'wall' }, busy.map(tile))] : []),
+      ...(items.length || busy.length ? [h('div', { class: 'heading' }, h('h2', {}, 'Recently added'), h('button', { onclick: () => go('?library') }, `See all ${everything().length}`)), h('ul', { class: 'wall' }, items.map(tile))]
       : []));
     return;
   }
@@ -478,7 +583,7 @@ function line(r) {
   return h('li', { class: 'line' }, h('div', {},
     h('h3', {}, r.data.title),
     h('p', { class: 'meta' }, [r.kind === 'tv' ? 'TV' : 'Film', r.data.year || null, size].filter(Boolean).join(' · ')),
-    h('p', { class: `status ${look}` }, words)), deleteButton(r));
+    h('p', { class: `status ${look}` }, words), downloads(r)), deleteButton(r));
 }
 
 function renderShelf() {
