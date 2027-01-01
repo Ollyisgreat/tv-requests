@@ -1,7 +1,7 @@
-/* Fredoka, SIL Open Font License (fredoka-LICENSE.txt). Kept here so no font service sees visitors. */
-@font-face { font-family: Fredoka; src: url(fredoka-ext.woff2) format("woff2"); font-weight: 300 700; font-display: swap;
+/* Archivo, SIL Open Font License (archivo-LICENSE.txt). Kept here so no font service sees visitors. */
+@font-face { font-family: Archivo; src: url(archivo-ext.woff2) format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap;
   unicode-range: U+0100-02BA, U+1E00-1E9F, U+1EF2-1EFF, U+2C60-2C7F, U+A720-A7FF; }
-@font-face { font-family: Fredoka; src: url(fredoka.woff2) format("woff2"); font-weight: 300 700; font-display: swap;
+@font-face { font-family: Archivo; src: url(archivo.woff2) format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap;
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122; }
 
 :root {
@@ -15,7 +15,7 @@
 html { background: var(--bg); }
 body {
   margin: 0; min-height: 100vh; color: var(--light); overflow-x: hidden;
-  font: 400 1.15rem/1.45 Fredoka, system-ui, -apple-system, "Segoe UI", sans-serif;
+  font: 400 1.1rem/1.45 Archivo, system-ui, -apple-system, "Segoe UI", sans-serif;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
 
@@ -25,9 +25,9 @@ body {
 .logo .accent { stroke: var(--go); }
 .logo .play { fill: var(--go); stroke: var(--go); stroke-width: 5; }
 main { padding-top: 2.4rem; padding-bottom: 3rem; }
-h1 { font-size: clamp(2.5rem, 11.5vw, 4rem); font-weight: 600; line-height: 1.02; letter-spacing: -.02em; margin: 0 0 1.5rem; max-width: 14ch; text-wrap: balance; }
-h2 { font-size: 1.6rem; font-weight: 600; letter-spacing: -.015em; margin: 2.6rem 0 1rem; }
-h3 { color: var(--ink); font-size: 1.25rem; font-weight: 600; line-height: 1.25; margin: 0; overflow-wrap: anywhere; }
+h1 { font-size: clamp(2.9rem, 13.5vw, 5rem); font-stretch: 75%; font-weight: 800; line-height: .95; letter-spacing: -.02em; margin: 0 0 1.5rem; max-width: 14ch; text-wrap: balance; }
+h2 { font-size: 1.7rem; font-stretch: 85%; font-weight: 750; letter-spacing: -.015em; margin: 2.6rem 0 1rem; }
+h3 { color: var(--ink); font-size: 1.25rem; font-stretch: 85%; font-weight: 750; line-height: 1.25; margin: 0; overflow-wrap: anywhere; }
 p { margin: 0 0 .8rem; }
 .muted { color: var(--light-quiet); }
 .meta, .overview { color: var(--quiet); }

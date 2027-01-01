@@ -88,7 +88,7 @@ function reply(app, p, method, body, query) {
   await page.getByText('What would you like to watch, Mum?').waitFor();
   await page.getByText('Recently added').waitFor();
   assert.deepEqual(await page.locator('h3').allTextContents(), ['Paddington', 'Vera']);
-  assert.ok(await page.evaluate(async () => (await document.fonts.load('700 20px Fredoka')).length > 0));
+  assert.ok(await page.evaluate(async () => (await document.fonts.load('700 20px Archivo')).length > 0));
   await shot('home');
   await page.goto('about:blank');
   await page.goto(home);
