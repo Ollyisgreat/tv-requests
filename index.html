@@ -15,20 +15,21 @@
 <title>OllyTv</title>
 <link rel="icon" href="icon.png">
 <link rel="apple-touch-icon" href="icon.png">
-<link rel="stylesheet" href="style.css">
+<!-- The ?v= codes stop browsers pairing a new page with old files. node test.js says what they should be. -->
+<link rel="stylesheet" href="style.css?v=7603de5f">
 </head>
 <body>
 <header class="logo">
-<svg viewBox="0 0 421 135" role="img" aria-label="OllyTv">
-<path d="M51 2a51 51 0 1 0 0 102a51 51 0 1 0 0-102zM38 28l42 25-42 25z" fill-rule="evenodd"/>
-<path class="accent" d="M115 0h21v104h-21zM148 0h21v104h-21z"/>
-<path d="M192.3 133.9Q187.7 133.9 183.6 133.1Q179.6 132.3 177.6 131.5V115.4H186.6Q189.8 115.4 191.7 113.8Q193.5 112.3 194.4 109.7Q195.4 107 195.8 104L173 27.3H198L204.7 61.7Q205.2 64 205.8 67Q206.4 70.1 207 73Q207.6 76 207.9 78.2H209Q209.4 76.6 209.8 74.5Q210.2 72.4 210.6 70Q211 67.6 211.5 65.3Q211.9 63 212.2 61.1L218.4 27.3H241.7L220.8 104.4Q218.9 111.3 216.6 116.8Q214.2 122.2 211 126.1Q207.7 129.9 203.2 131.9Q198.6 133.9 192.3 133.9ZM281.9 104V26.1H256.7V4H333.2V26.1H308.3V104ZM360.5 104 335.2 4H363.2L373.8 55.8Q374.2 58.1 374.8 61.7Q375.4 65.2 376.1 68.9Q376.8 72.5 377.3 75.4H378.4Q378.9 72.9 379.5 69.5Q380.1 66 380.7 62.4Q381.4 58.7 381.9 55.8L392.5 4H419.5L394.3 104Z"/>
+<svg class="wordmark" viewBox="0 0 423 129" role="img" aria-label="OllyTv">
+<path fill-rule="evenodd" d="M50 0a50 50 0 1 0 0 100a50 50 0 1 0 0-100zM39 27.5v45a3 3 0 0 0 4.6 2.5l34-22.5a3 3 0 0 0 0-5l-34-22.5a3 3 0 0 0-4.6 2.5z"/>
+<g class="pause"><rect x="112" width="19" height="100" rx="3"/><rect x="142" width="19" height="100" rx="3"/></g>
+<path d="M187.8 127.9Q183.2 127.9 179.7 127.2Q176.2 126.4 175.1 126V112.7H182.8Q186.2 112.7 188.7 111.1Q191.3 109.4 193.1 106.6Q194.9 103.7 195.8 100L170 23.3H190.2L201 60.4Q201.8 62.6 202.6 66Q203.4 69.4 204.3 72.9Q205.2 76.4 205.7 79.1H206.6Q207.1 77.1 207.7 74.5Q208.3 71.8 208.9 69.1Q209.5 66.3 210.2 63.7Q210.9 61.1 211.3 59.2L220.5 23.3H239.6L216.8 97.8Q214.8 104.2 212.3 109.7Q209.9 115.2 206.6 119.3Q203.2 123.4 198.7 125.6Q194.1 127.9 187.8 127.9ZM288.2 100V17.8H259.6V-0H337.8V17.8H309.2V100ZM365.7 100 334.8 -0H357.2L374.7 61Q375.3 62.9 375.9 65.8Q376.6 68.7 377.3 71.5Q378 74.4 378.4 76.6H379.3Q379.7 75 380.3 72.5Q380.9 70 381.6 67.1Q382.3 64.1 383 61L400.4 -0H422L391.1 100Z"/>
 </svg>
 </header>
 <main id="app"></main>
 <dialog id="dialog" aria-labelledby="dialog-title"></dialog>
 <div id="toast" role="status" aria-live="polite"></div>
 <noscript>This page needs JavaScript turned on.</noscript>
-<script src="app.js"></script>
+<script src="app.js?v=13014b76"></script>
 </body>
 </html>

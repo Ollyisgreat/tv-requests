@@ -31,6 +31,11 @@ function reply(app, p, method, body, query) {
 
 (async () => {
   const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.woff2': 'font/woff2' };
+  // Each file's address changes with its content, so a browser never uses an old copy.
+  for (const f of ['style.css', 'app.js']) {
+    const v = require('crypto').createHash('sha256').update(fs.readFileSync(path.join(__dirname, f))).digest('hex').slice(0, 8);
+    assert.ok(fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8').includes(`"${f}?v=${v}"`), `index.html should say ${f}?v=${v}`);
+  }
   const server = http.createServer((q, s) => {
     const f = path.join(__dirname, path.basename(new URL(q.url, 'http://x').pathname) || 'index.html');
     if (!fs.existsSync(f)) { s.writeHead(404).end(); return; }
