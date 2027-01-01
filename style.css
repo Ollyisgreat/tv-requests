@@ -21,9 +21,8 @@ body {
 
 .logo, main { max-width: 68rem; margin: 0 auto; padding: 0 1.1rem; }
 .logo { padding-top: 1.4rem; }
-.logo svg { display: block; height: 3.4rem; width: auto; fill: none; stroke: var(--light); stroke-width: 13; stroke-linecap: round; stroke-linejoin: round; }
-.logo .accent { stroke: var(--go); }
-.logo .play { fill: var(--go); stroke: var(--go); stroke-width: 5; }
+.logo svg { display: block; height: 3.1rem; width: auto; fill: var(--light); }
+.logo .accent { fill: var(--go); }
 main { padding-top: 2.4rem; padding-bottom: 3rem; }
 h1 { font-size: clamp(2.9rem, 13.5vw, 5rem); font-stretch: 75%; font-weight: 800; line-height: .95; letter-spacing: -.02em; margin: 0 0 1.5rem; max-width: 14ch; text-wrap: balance; }
 h2 { font-size: 1.7rem; font-stretch: 85%; font-weight: 750; letter-spacing: -.015em; margin: 2.6rem 0 1rem; }
